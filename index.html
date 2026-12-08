@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensör ve adım testi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+/* VOICE work: a field tool for a site engineer, exact and quiet
+   IDEA a plotted drawing sheet (pafta) with its title block (antet) and a sensor legend
+   PICTURE the live top-down walking trace on plotter grid, position in CAD red
+   COLOUR paper white and ink black; red = you, blue = A, green = B; night is CAD model space
+   TYPE Barlow Condensed for figures and titles, Barlow for text
+   LAYOUT phone: title, sensor legend, trace, title block, buttons; laptop: trace left, block right */
+:root{color-scheme:light dark;--bg:#fff;--ink:#101317;--mute:#59616b;--rule:#101317;--grid:#eef1f4;--grid2:#d3d9e0;--wash:#f3f5f7;--red:#d4161c;--blue:#1d4ed8;--green:#0a7f3a;--amber:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#15181c;--ink:#eceff2;--mute:#9ba4ae;--rule:#5d6670;--grid:#1e2328;--grid2:#313940;--wash:#0f1215;--red:#ff5a4a;--blue:#7ea6ff;--green:#46d483;--amber:#f5a524}}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,Roboto,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif}
+h2{font-size:clamp(28px,4.4vw,36px);line-height:1.05;letter-spacing:-.01em;margin:0 0 12px;font-weight:600}
+.band{padding-block:clamp(22px,4vw,44px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin-inline:auto}
+button{font:600 17px/1.2 Barlow,system-ui,sans-serif;min-height:48px;padding:10px 16px;border:1.5px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select{font:16px Barlow,system-ui,sans-serif;min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+.field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.hint{margin:0;font-size:14px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band">
+<style>
+.head h1{font-size:clamp(36px,7vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:700}
+.head p{margin:0 0 14px;max-width:62ch;font-size:17px}
+.status{display:inline-flex;align-items:flex-start;gap:9px;padding:8px 14px;border:1.5px solid var(--rule);border-radius:12px;font-weight:600;font-size:15px;line-height:1.35}
+.status::before{content:"";flex:none;width:9px;height:9px;margin-top:.4em;border-radius:50%;background:var(--mute)}
+.status[data-k=ok]{border-color:var(--green)}
+.status[data-k=ok]::before{background:var(--green)}
+.status[data-k=bad]{border-color:var(--red)}
+.status[data-k=bad]::before{background:var(--red)}
+</style>
+<div class="wrap head">
+<h1>Sensör ve adım testi</h1>
+<p>ARCore olmadan konum takibi için telefonunun sensörlerinin yetip yetmediğini ölçer. Önce sensörleri kontrol eder, sonra yürüyüşünü adım ve yönle izler.</p>
+<p id="status" class="status" role="status">Sensörler kontrol ediliyor…</p>
+</div>
+</header>
+
+<section class="band" aria-label="Sensörler" style="padding-top:0">
+<style>
+.slist{list-style:none;margin:0;padding:0;border:1.5px solid var(--rule);display:grid;gap:1px;background:var(--grid2)}
+.slist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:10px 12px;background:var(--bg)}
+.slist b{font:600 20px/1.15 "Barlow Condensed","Arial Narrow",sans-serif}
+.slist span{grid-column:1;font-size:14px;color:var(--mute);line-height:1.3}
+.slist em{grid-row:1/span 2;grid-column:2;font-style:normal;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
+.slist em::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--grid2)}
+.slist li[data-ok="1"] em::before{background:var(--green)}
+.slist li[data-ok="0"] em{color:var(--red)}
+.slist li[data-ok="0"] em::before{background:var(--red)}
+.key{border-left:4px solid var(--ink)}
+</style>
+<div class="wrap">
+<h2>Sensörler</h2>
+<ul class="slist">
+<li id="sAcc"><b>İvmeölçer</b><span>Adımları sayar</span><em>kontrol ediliyor…</em></li>
+<li id="sGyro" class="key"><b>Jiroskop</b><span>Dönüşleri ölçer; bu yöntemin asıl şartı</span><em>kontrol ediliyor…</em></li>
+<li id="sRel"><b>Jiroskoplu yön</b><span>Pusulasız yön; demirden etkilenmez</span><em>kontrol ediliyor…</em></li>
+<li id="sMag"><b>Pusula</b><span>Bina içinde demirden sapar; yedek</span><em>kontrol ediliyor…</em></li>
+<li id="sCam"><b>Kamera</b><span>Jiroskop yoksa kamerayla takip için</span><em>kontrol ediliyor…</em></li>
+</ul>
+</div>
+</section>
+
+<section id="live" class="band" aria-label="Yürüyüş takibi">
+<style>
+#live{background:var(--wash);border-block:1.5px solid var(--rule)}
+.sheet{display:grid;gap:16px}
+.fig{position:relative;height:clamp(300px,62vw,470px);background:var(--bg);border:1.5px solid var(--rule);border-radius:3px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.badge{position:absolute;left:10px;top:10px;display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;background:var(--bg);border:1.5px solid var(--rule);font-weight:600;font-size:14px}
+.badge::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.badge[data-s=ok]::before{background:var(--green)}
+.demo{position:absolute;right:10px;bottom:10px;padding:2px 8px;background:var(--bg);color:var(--mute);font-size:13px;border:1px solid var(--grid2)}
+.side{display:grid;gap:14px;align-content:start}
+.antet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.5px;background:var(--rule);border:1.5px solid var(--rule)}
+.antet div{background:var(--bg);padding:8px 10px}
+.antet span{display:block;font-size:13px;line-height:1.25;color:var(--mute)}
+.antet b{display:block;font-size:clamp(22px,5.6vw,30px);font-weight:600;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ctl{display:grid;gap:10px}
+.run{display:none;grid-template-columns:repeat(3,minmax(0,1fr))}
+body.on .run{display:grid}
+.run button{padding:10px 6px;font-size:16px}
+.go{min-height:56px;font-size:19px;background:var(--red);border-color:var(--red);color:#fff}
+body.on .go{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+.a{color:var(--blue);border-color:var(--blue)}
+.b{color:var(--green);border-color:var(--green)}
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;align-items:end}
+.set input[type=number]{width:100%}
+.set input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:transparent;accent-color:var(--red)}
+.set output{color:var(--ink);font-weight:600}
+.toast{position:fixed;left:50%;bottom:20px;z-index:5;max-width:min(92vw,420px);padding:10px 16px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600;opacity:0;transform:translate(-50%,12px);transition:opacity .2s,transform .2s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(min-width:900px){.sheet{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}.fig{height:430px}.antet{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<div class="sheet wrap">
+<div class="fig" id="fig"><canvas id="map" role="img" aria-label="Yukarıdan yürüyüş izi"></canvas><span id="trk" class="badge" data-s="idle">Bekliyor</span><span id="demo" class="demo">Örnek iz · takip başlayınca silinir</span></div>
+<div class="side">
+<div class="antet">
+<div><span>Adım</span><b class="num" id="aSteps">–</b></div>
+<div><span>Adım boyu</span><b class="num" id="aL">–</b></div>
+<div><span>Tahmini yol</span><b class="num" id="aPath">–</b></div>
+<div><span>A’dan uzaklık</span><b class="num" id="aAB">–</b></div>
+<div><span>Yön</span><b class="num" id="aYaw">–</b></div>
+<div><span>Yön kayması</span><b class="num" id="aDrift">–</b></div>
+</div>
+<div class="ctl"><button id="start" class="go" type="button">Takibi başlat</button></div>
+<div class="ctl run"><button id="bA" class="a" type="button">A noktası</button><button id="bB" class="b" type="button">B noktası</button><button id="bR" type="button">İzi sıfırla</button></div>
+<div class="set">
+<label class="field" for="stepL">Adım boyu (m)<input id="stepL" type="number" inputmode="decimal" min="0.3" max="1.2" step="0.01"></label>
+<label class="field" for="th">Adım eşiği: <output id="thv"></output><input id="th" type="range" min="0.5" max="2.5" step="0.1"></label>
+</div>
+<p class="hint" id="srcInfo">Telefonu önünde, ekrana bakar gibi tut. Takip yalnızca bu sayfa açıkken çalışır.</p>
+</div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</section>
+
+<section class="band" aria-label="Testler">
+<style>
+.tests{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin-top:6px}
+.tests article{border-top:1.5px solid var(--rule);padding-top:12px}
+.tests h3{font-size:22px;line-height:1.15;margin:0 0 6px;font-weight:600}
+.tests p{margin:0;max-width:60ch}
+.tips{margin:24px 0 0;padding-left:20px;max-width:72ch}
+.tips li{margin-bottom:6px}
+</style>
+<div class="wrap">
+<h2>Dört kısa test</h2>
+<div class="tests">
+<article><h3>Adım sayımı</h3><p>Takibi başlat, A’ya bas, içinden sayarak 30 adım yürü, B’ye bas. Kaydın türünü “Adım sayımı” yap ve saydığın sayıyı yaz. Fark %5’ten büyükse adım eşiğini değiştirip tekrarla.</p></article>
+<article><h3>Adım boyu ayarı</h3><p>Arası bilinen iki aks seç, en az 20 m. A’da dur, normal adımlarla yürü, B’ye bas. Gerçek mesafeyi yaz ve kayıttaki “Adım boyunu … m yap” düğmesine bas.</p></article>
+<article><h3>Tur</h3><p>Ayardan sonra koridorlardan ve odalardan geçerek 100 m’den fazla dolaş, aynı kolona dön, B’ye bas. A ile B arasındaki mesafe birikmiş hatadır.</p></article>
+<article><h3>Durma testi</h3><p>Telefonu bir masaya koy ve bir dakika dokunma. “Yön kayması” jiroskobun kendi kendine ne kadar döndüğünü gösterir; ne kadar küçükse o kadar iyi.</p></article>
+</div>
+<ul class="tips">
+<li>Takibi başlatırken yüzün, haritada “yukarı” saymak istediğin yöne dönük olsun.</li>
+<li>Telefonu hep aynı şekilde tut; cebe koyup çıkarmak yönü bozar.</li>
+<li>Ekran kilitlenirse ya da başka uygulamaya geçersen takip durur; geri dönünce izi sıfırla.</li>
+</ul>
+</div>
+</section>
+
+<section class="band" aria-label="Ölçüm kayıtları" style="background:var(--wash);border-top:1.5px solid var(--rule)">
+<style>
+.loghead{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between;margin-bottom:14px}
+.loghead h2{margin:0}
+#model{width:min(100%,260px)}
+.list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+.ent{background:var(--bg);border:1.5px solid var(--rule);border-radius:3px}
+.ent header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 10px;border-bottom:1px solid var(--rule)}
+.ent header b{font-size:24px;line-height:1}
+.ent header span{color:var(--mute);font-size:14px;white-space:nowrap}
+.ent select{margin-left:auto;min-height:40px}
+.ent .del{min-height:40px;padding:4px 12px;font-size:15px}
+.ent dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+.ent dl div{padding:8px 10px;border-right:1px solid var(--grid2)}
+.ent dl div:last-child{border-right:0}
+.ent dt{font-size:13px;line-height:1.25;color:var(--mute)}
+.ent dd{margin:0;font:600 19px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.real{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end;padding:10px;border-top:1px solid var(--rule)}
+.real .field input{width:8em}
+.real .note{flex:1 1 160px}
+.real .note input{width:100%}
+.err{flex:1 1 100%;font-weight:600}
+.cal{border-color:var(--red);color:var(--red)}
+.logctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.x{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.empty{margin:0;padding:18px;border:1.5px dashed var(--grid2);color:var(--mute);background:var(--bg)}
+.out{display:block;width:100%;min-height:150px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;padding:10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+.priv{margin:16px 0 0;font-size:14px;color:var(--mute);max-width:70ch}
+@media(max-width:480px){.ent dl{grid-template-columns:repeat(2,minmax(0,1fr))}.ent dl div:nth-child(2){border-right:0}.ent dl div:nth-child(-n+2){border-bottom:1px solid var(--grid2)}}
+</style>
+<div class="wrap">
+<div class="loghead"><h2>Ölçüm kayıtları</h2><label class="field" for="model">Telefon modeli<input id="model" type="text" placeholder="ör. Redmi 12C" autocomplete="off"></label></div>
+<p id="empty" class="empty">Henüz kayıt yok. Takibi başlat, A noktasını işaretle; B’ye her bastığında buraya bir kayıt düşer.</p>
+<div id="list" class="list"></div>
+<div class="logctl"><button id="copy" class="x" type="button">Sonuçları kopyala</button><button id="clear" type="button">Kayıtları sil</button><span id="sure" hidden>Hepsi silinsin mi? <button id="clearYes" type="button">Sil</button> <button id="clearNo" type="button">Vazgeç</button></span></div>
+<textarea id="out" class="out" readonly hidden aria-label="Kopyalanacak sonuçlar"></textarea>
+<p class="priv">Bu sayfa hiçbir veriyi bir yere göndermez; kayıtlar yalnızca bu tarayıcıda tutulur. Kopyaladığın metni bana yapıştırman yeterli.</p>
+</div>
+</section>
+
+<div hidden><i id="pBg" style="color:var(--bg)"></i><i id="pInk" style="color:var(--ink)"></i><i id="pMute" style="color:var(--mute)"></i><i id="pGrid" style="color:var(--grid)"></i><i id="pGrid2" style="color:var(--grid2)"></i><i id="pRed" style="color:var(--red)"></i><i id="pBlue" style="color:var(--blue)"></i><i id="pGreen" style="color:var(--green)"></i></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const D=Math.PI/180;
+const KEY='sensorAdimTesti.v1';
+const TYPES={duz:'Düz mesafe',tur:'Tur (kayma)',adim:'Adım sayımı'};
+const SRC={rel:'jiroskop (RelativeOrientationSensor)',do:'jiroskop (deviceorientation)',abs:'pusula'};
+const r2=x=>{const r=Math.round(x*100)/100;return Object.is(r,-0)?0:r;};
+const fmt=(x,d=2)=>Number.isFinite(x)?r2(x).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const fm=(x,d=2)=>Number.isFinite(x)?fmt(x,d)+' m':'–';
+const num=s=>{const v=parseFloat(String(s==null?'':s).replace(',','.'));return Number.isFinite(v)?v:NaN;};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const wrap=a=>{a=(a+Math.PI)%(2*Math.PI);if(a<0)a+=2*Math.PI;return a-Math.PI;};
+const deg360=a=>((a/D)%360+360)%360;
+
+let store={model:'',L:.7,th:1,log:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.log))store={model:String(s.model||''),L:num(s.L)||.7,th:num(s.th)||1,log:s.log};}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store));}catch(e){}};
+
+const av={acc:null,gyro:null,rel:null,mag:null,cam:null};
+let relErr='',dmN=0,lastN=0,lastT=performance.now(),rateHz=0,relQ=null,doE=null,absE=null,src=null,relSensor=null;
+let lp=null,base=null,armed=false,lastStep=-1e9,lastMove=performance.now(),still=null,drift=null;
+let tracking=false,steps=0,pos={u:0,v:0},path=0,yaw0=null,trail=[],bounds=null,A=null,B=null,demoOn=true,wake=null,pend=false,lastPaint=0,tToast=0;
+
+const demo=(()=>{let s=11;const rnd=()=>((s=s*16807%2147483647)/2147483647-.5)*.12;const c=[[0,0],[0,15],[7.5,15],[7.5,19.5],[3,19.5],[3,24]];const o=[];for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.7);for(let k=0;k<n;k++){const t=k/n;o.push({u:a[0]+(b[0]-a[0])*t+rnd(),v:a[1]+(b[1]-a[1])*t+rnd()});}}o.push({u:3,v:24});return o;})();
+
+const status=(k,m)=>{const e=$('#status');if(e.textContent!==m)e.textContent=m;e.dataset.k=k;};
+const toast=m=>{const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tToast);tToast=setTimeout(()=>e.classList.remove('on'),2200);};
+const buzz=()=>{try{if(navigator.vibrate)navigator.vibrate(35);}catch(e){}};
+const pal=()=>{const g=id=>getComputedStyle(document.getElementById(id)).color;return{bg:g('pBg'),ink:g('pInk'),mute:g('pMute'),grid:g('pGrid'),grid2:g('pGrid2'),red:g('pRed'),blue:g('pBlue'),green:g('pGreen')};};
+
+function rot(q,x,y,z){
+  const tx=2*(q.y*z-q.z*y),ty=2*(q.z*x-q.x*z),tz=2*(q.x*y-q.y*x);
+  return[x+q.w*tx+(q.y*tz-q.z*ty),y+q.w*ty+(q.z*tx-q.x*tz),z+q.w*tz+(q.x*ty-q.y*tx)];
+}
+function yawQ(q){const Q={x:q[0],y:q[1],z:q[2],w:q[3]},Y=rot(Q,0,1,0),Bk=rot(Q,0,0,-1),hx=Y[0]+Bk[0],hy=Y[1]+Bk[1];return Math.hypot(hx,hy)>.2?Math.atan2(hy,hx):null;}
+function yawE(e){const cX=Math.cos(e[1]*D),cY=Math.cos(e[2]*D),cZ=Math.cos(e[0]*D),sX=Math.sin(e[1]*D),sY=Math.sin(e[2]*D),sZ=Math.sin(e[0]*D);const hx=-cX*sZ-(cY*sZ*sX+cZ*sY),hy=cZ*cX-(sZ*sY-cZ*cY*sX);return Math.hypot(hx,hy)>.2?Math.atan2(hy,hx):null;}
+function yawNow(){
+  const s=src||(relQ?'rel':doE?'do':absE?'abs':null);
+  if(s==='rel')return relQ?yawQ(relQ):null;
+  if(s==='do')return doE?yawE(doE):null;
+  if(s==='abs')return absE?yawE(absE):null;
+  return null;
+}
+
+function onAccel(m,now){
+  lp=lp==null?m:lp+.3*(m-lp);
+  base=base==null?lp:base+.015*(lp-base);
+  const s=lp-base;
+  if(Math.abs(s)>.45)lastMove=now;
+  if(!armed&&s>store.th&&now-lastStep>280){armed=true;lastStep=now;onStep();}
+  else if(armed&&s<store.th*.25)armed=false;
+  const y=yawNow();
+  if(y==null)return;
+  if(now-lastMove>2500){
+    if(!still)still={t:now,y};
+    else if(now-still.t>10000)drift=Math.abs(wrap(y-still.y))/D/((now-still.t)/60000);
+  }else still=null;
+}
+function onMotion(e){
+  dmN++;
+  const a=e.accelerationIncludingGravity,r=e.rotationRate;
+  if(a&&a.x!=null&&a.y!=null&&a.z!=null){if(av.acc!==true){av.acc=true;sensUI();}onAccel(Math.hypot(a.x,a.y,a.z),performance.now());}
+  if(r&&(r.alpha!=null||r.beta!=null||r.gamma!=null)&&av.gyro!==true){av.gyro=true;sensUI();}
+}
+
+function sensUI(){
+  const row=(id,ok,txt)=>{const el=document.getElementById(id);el.dataset.ok=ok===true?'1':ok===false?'0':'';el.querySelector('em').textContent=ok===null?'kontrol ediliyor…':txt;};
+  row('sAcc',av.acc,av.acc?'Var · '+Math.round(rateHz)+' Hz':'Veri yok');
+  row('sGyro',av.gyro,av.gyro?'Var':'Yok');
+  row('sRel',av.rel,av.rel?'Var':'Yok');
+  row('sMag',av.mag,av.mag?'Var':'Yok');
+  row('sCam',av.cam,av.cam?'Var':'Yok');
+  const g=av.gyro===true||av.rel===true;
+  if(av.acc===false)status('bad','Hareket sensörlerinden veri gelmiyor. Sayfayı Chrome’da aç; yine gelmezse HTTPS adresinden (GitHub Pages) dene.');
+  else if(g)status('ok','Jiroskop var. Adım + jiroskop yöntemi bu telefonda denenebilir: aşağıdaki testlere geç.');
+  else if(av.gyro===false&&av.rel===false)status('bad','Jiroskop yok. Yön yalnızca pusuladan gelir ve bina içinde demirden sapar. Testleri yine de yap; sonuca göre kamera tabanlı yola bakacağız.');
+  else status('','Sensörler kontrol ediliyor…');
+}
+
+function pickSrc(){if(av.rel===true&&relQ)return'rel';if(doE&&av.gyro===true)return'do';if(absE)return'abs';if(doE)return'do';return null;}
+function resetRun(){steps=0;pos={u:0,v:0};path=0;yaw0=yawNow();trail=[{u:0,v:0}];bounds={a:0,b:0,c:0,d:0};A=null;B=null;}
+function grow(p){if(p.u<bounds.a)bounds.a=p.u;if(p.u>bounds.b)bounds.b=p.u;if(p.v<bounds.c)bounds.c=p.v;if(p.v>bounds.d)bounds.d=p.v;}
+function onStep(){
+  if(!tracking)return;
+  steps++;path+=store.L;
+  const y=yawNow();
+  if(yaw0==null&&y!=null)yaw0=y;
+  if(y!=null&&yaw0!=null){const p=wrap(y-yaw0);pos={u:pos.u-store.L*Math.sin(p),v:pos.v+store.L*Math.cos(p)};trail.push(pos);grow(pos);}
+  queue();
+}
+function curDir(){const y=yawNow();if(y==null||yaw0==null)return[0,1];const p=wrap(y-yaw0);return[-Math.sin(p),Math.cos(p)];}
+function queue(){if(pend)return;pend=true;requestAnimationFrame(t=>{pend=false;if(t-lastPaint<80){queue();return;}lastPaint=t;draw();});}
+
+function stats(){
+  const S=(id,t)=>{const el=document.getElementById(id);if(el.textContent!==t)el.textContent=t;};
+  const live=tracking||trail.length>1;
+  S('aSteps',live?String(steps):'–');
+  S('aL',fm(store.L));
+  S('aPath',live?fm(path,1):'–');
+  S('aAB',A?fm(Math.hypot(pos.u-A.u,pos.v-A.v)):'–');
+  const y=yawNow();
+  S('aYaw',tracking&&y!=null&&yaw0!=null?Math.round(deg360(wrap(y-yaw0)))%360+'°':'–');
+  S('aDrift',drift!=null?fmt(drift,1)+' °/dk':(still&&performance.now()-still.t>2000?'ölçülüyor…':'–'));
+}
+
+function draw(){
+  const c=$('#map'),W=c.clientWidth,H=c.clientHeight;
+  if(!W||!H)return;
+  const dpr=Math.min(window.devicePixelRatio||1,3);
+  if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);}
+  const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+  const P=pal();
+  x.fillStyle=P.bg;x.fillRect(0,0,W,H);
+  const pts=demoOn?demo:trail;
+  let b=null;
+  const add=(u,v)=>{if(!b)b={a:u,b:u,c:v,d:v};else{b.a=Math.min(b.a,u);b.b=Math.max(b.b,u);b.c=Math.min(b.c,v);b.d=Math.max(b.d,v);}};
+  if(demoOn)demo.forEach(p=>add(p.u,p.v));else if(bounds){add(bounds.a,bounds.c);add(bounds.b,bounds.d);}
+  [A,B].forEach(p=>{if(p)add(p.u,p.v);});
+  if(!b)b={a:-4,b:4,c:-4,d:4};
+  const cu=(b.a+b.b)/2,cv=(b.c+b.d)/2,m=34;
+  const sc=Math.max(.01,Math.min((W-2*m)/Math.max(b.b-b.a,8),(H-2*m)/Math.max(b.d-b.c,8)));
+  const X=u=>W/2+(u-cu)*sc,Y=v=>H/2-(v-cv)*sc;
+  const st=[.5,1,2,5,10,20,50,100].find(s=>s*sc>=18)||200;
+  const u0=cu-W/2/sc,u1=cu+W/2/sc,v0=cv-H/2/sc,v1=cv+H/2/sc;
+  x.lineWidth=1;
+  for(let k=Math.ceil(u0/st);k*st<=u1;k++){x.strokeStyle=k%5?P.grid:P.grid2;const px=Math.round(X(k*st))+.5;x.beginPath();x.moveTo(px,0);x.lineTo(px,H);x.stroke();}
+  for(let k=Math.ceil(v0/st);k*st<=v1;k++){x.strokeStyle=k%5?P.grid:P.grid2;const py=Math.round(Y(k*st))+.5;x.beginPath();x.moveTo(0,py);x.lineTo(W,py);x.stroke();}
+  x.lineJoin='round';x.lineCap='round';
+  if(pts.length>1){x.strokeStyle=demoOn?P.mute:P.ink;x.lineWidth=2.5;x.beginPath();pts.forEach((p,i)=>{if(i)x.lineTo(X(p.u),Y(p.v));else x.moveTo(X(p.u),Y(p.v));});x.stroke();
+    x.fillStyle=demoOn?P.mute:P.ink;for(let i=1;i<pts.length;i++){x.beginPath();x.arc(X(pts[i].u),Y(pts[i].v),1.8,0,7);x.fill();}}
+  const s0=pts[0];
+  if(s0){x.fillStyle=P.bg;x.strokeStyle=P.ink;x.lineWidth=2;x.beginPath();x.rect(X(s0.u)-5,Y(s0.v)-5,10,10);x.fill();x.stroke();}
+  const mark=(p,col,t)=>{if(!p)return;const px=X(p.u),py=Y(p.v);x.fillStyle=col;x.beginPath();x.arc(px,py,10,0,7);x.fill();x.fillStyle='#fff';x.font='700 13px "Barlow Condensed","Arial Narrow",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,px,py+.5);};
+  mark(A,P.blue,'A');mark(B,P.green,'B');
+  const me=demoOn?{u:demo[demo.length-1].u,v:demo[demo.length-1].v,dir:[0,1]}:(tracking||trail.length>1?{u:pos.u,v:pos.v,dir:curDir()}:null);
+  if(me){
+    const px=X(me.u),py=Y(me.v),d=me.dir,ang=Math.atan2(-d[1],d[0]);
+    x.fillStyle=P.red;x.globalAlpha=.18;x.beginPath();x.arc(px,py,17,0,7);x.fill();x.globalAlpha=1;
+    x.beginPath();x.moveTo(px+Math.cos(ang)*23,py+Math.sin(ang)*23);x.lineTo(px+Math.cos(ang+2.5)*9,py+Math.sin(ang+2.5)*9);x.lineTo(px+Math.cos(ang-2.5)*9,py+Math.sin(ang-2.5)*9);x.closePath();x.fill();
+    x.beginPath();x.arc(px,py,6.5,0,7);x.fill();x.strokeStyle=P.bg;x.lineWidth=2;x.stroke();
+  }
+  let len=st*5;if(len*sc>W*.45)len=st;
+  const bx=14,by=H-16;
+  x.strokeStyle=P.ink;x.lineWidth=2;x.beginPath();x.moveTo(bx,by-5);x.lineTo(bx,by);x.lineTo(bx+len*sc,by);x.lineTo(bx+len*sc,by-5);x.stroke();
+  x.font='600 13px "Barlow Condensed","Arial Narrow",sans-serif';x.textAlign='left';x.textBaseline='bottom';
+  const lab=fmt(len,len<1?1:0)+' m';x.lineWidth=4;x.strokeStyle=P.bg;x.strokeText(lab,bx+4,by-6);x.fillStyle=P.ink;x.fillText(lab,bx+4,by-6);
+  x.textAlign='right';x.textBaseline='top';x.fillStyle=P.mute;x.fillText('↑ başlarken baktığın yön',W-10,12);
+}
+
+function errTxt(e){
+  const r=num(e.real);
+  if(e.type==='tur'){const a=Math.abs(e.d-(Number.isFinite(r)?r:0));return'Kayma '+fm(a)+(e.walk>1?' · 100 m yolda '+fm(a/e.walk*100):'');}
+  if(e.type==='adim'){if(!(r>0))return'Saydığın adım sayısını yaz';return'Algılanan '+e.n+', sayılan '+r+' · fark %'+fmt(Math.abs(e.n-r)/r*100,0);}
+  if(!(r>0))return'Paftadaki mesafeyi yaz, hata hesaplansın';
+  const a=Math.abs(e.d-r);
+  return'Hata '+fm(a)+' · %'+fmt(a/r*100,1)+(e.n>0?' · önerilen adım boyu '+fm(r/e.n):'');
+}
+function card(e,i){
+  const lab=e.type==='adim'?'Saydığın adım':'Gerçek mesafe (m)';
+  const opts=Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(k===e.type?' selected':'')+'>'+TYPES[k]+'</option>').join('');
+  const r=num(e.real),cal=e.type==='duz'&&r>0&&e.n>0?'<button type="button" class="cal" data-cal>Adım boyunu '+fmt(r/e.n)+' m yap</button>':'';
+  return'<article class="ent" data-i="'+i+'"><header><b class="num">'+(i+1)+'</b><span>'+esc(e.when)+'</span><select data-k="type" aria-label="Test türü">'+opts+'</select><button class="del" type="button" data-del>Sil</button></header>'
+   +'<dl><div><dt>Takip A–B</dt><dd>'+fm(e.d)+'</dd></div><div><dt>Adım</dt><dd>'+esc(e.n)+'</dd></div><div><dt>Yürünen</dt><dd>'+fm(e.walk,1)+'</dd></div><div><dt>Yön değişimi</dt><dd>'+(e.dy==null?'–':esc(e.dy)+'°')+'</dd></div></dl>'
+   +'<div class="real"><label class="field">'+lab+'<input data-k="real" inputmode="decimal" value="'+esc(e.real)+'" placeholder="'+(e.type==='tur'?'0':'')+'"></label><label class="field note">Not<input data-k="note" value="'+esc(e.note)+'" placeholder="ör. koridor, beton zemin"></label><output class="err">'+esc(errTxt(e))+'</output>'+cal+'</div></article>';
+}
+function renderLog(){$('#empty').hidden=store.log.length>0;$('#list').innerHTML=store.log.map(card).join('');}
+function report(){
+  const yn=v=>v?'var':'yok';
+  const L=['Sensör ve adım testi · '+new Date().toLocaleDateString('tr-TR'),
+    'Telefon: '+(String(store.model||'').trim()||'belirtilmedi'),
+    'Sensörler: ivmeölçer '+yn(av.acc)+' ('+Math.round(rateHz)+' Hz) · jiroskop '+yn(av.gyro)+' · jiroskoplu yön '+yn(av.rel)+(relErr?' ('+relErr+')':'')+' · pusula '+yn(av.mag)+' · kamera '+yn(av.cam),
+    'Adım boyu '+fm(store.L)+' · adım eşiği '+fmt(store.th,1)+' · yön kayması '+(drift!=null?fmt(drift,1)+' °/dk':'ölçülmedi')];
+  store.log.forEach((e,i)=>L.push((i+1)+') '+e.when+' · '+(TYPES[e.type]||e.type)+' · takip '+fm(e.d)+' · '+e.n+' adım · yürünen '+fm(e.walk,1)+' · yön değişimi '+(e.dy==null?'–':e.dy+'°')+' · kaynak '+(e.src||'–')+' · gerçek '+(String(e.real||'').trim()||(e.type==='tur'?'0':'–'))+' · '+errTxt(e)+(e.note?' · not: '+e.note:'')));
+  return L.join('\n');
+}
+
+addEventListener('devicemotion',onMotion);
+addEventListener('deviceorientation',e=>{if(e.alpha!=null&&e.beta!=null&&e.gamma!=null){doE=[e.alpha,e.beta,e.gamma];if(tracking&&src==='do')queue();}});
+addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null&&e.beta!=null&&e.gamma!=null){absE=[e.alpha,e.beta,e.gamma];if(av.mag!==true){av.mag=true;sensUI();}if(tracking&&src==='abs')queue();}});
+try{
+  relSensor=new RelativeOrientationSensor({frequency:60,referenceFrame:'device'});
+  relSensor.addEventListener('reading',()=>{relQ=relSensor.quaternion;if(av.rel!==true){av.rel=true;sensUI();}if(tracking&&src==='rel')queue();});
+  relSensor.addEventListener('error',ev=>{av.rel=false;relErr=(ev.error&&ev.error.name)||'hata';sensUI();});
+  relSensor.start();
+}catch(e){av.rel=false;relErr=(e&&e.name)||'yok';}
+if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices)navigator.mediaDevices.enumerateDevices().then(l=>{av.cam=l.some(d=>d.kind==='videoinput');sensUI();}).catch(()=>{av.cam=false;sensUI();});else av.cam=false;
+setTimeout(()=>{for(const k in av)if(av[k]===null)av[k]=false;sensUI();},3000);
+setInterval(()=>{const now=performance.now();rateHz=(dmN-lastN)/Math.max(.2,(now-lastT)/1000);lastN=dmN;lastT=now;sensUI();stats();},700);
+
+$('#start').addEventListener('click',async()=>{
+  if(!tracking){
+    src=pickSrc();
+    if(!src){toast('Yön verisi henüz yok; birkaç saniye bekleyip tekrar dene');return;}
+    tracking=true;demoOn=false;$('#demo').hidden=true;resetRun();
+    document.body.classList.add('on');$('#start').textContent='Takibi durdur';
+    $('#srcInfo').textContent='Yön kaynağı: '+SRC[src]+(src==='abs'?'. Bina içinde güvenilmez.':'. Telefonu önünde, ekrana bakar gibi tut.');
+    const t=$('#trk');t.textContent='Takip açık';t.dataset.s='ok';
+    try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen');}catch(e){}
+  }else{
+    tracking=false;src=null;document.body.classList.remove('on');$('#start').textContent='Takibi yeniden başlat';
+    const t=$('#trk');t.textContent='Durduruldu';t.dataset.s='idle';
+    try{if(wake)wake.release();}catch(e){}wake=null;
+  }
+  stats();queue();
+});
+const snap=()=>({u:pos.u,v:pos.v,steps,path,yaw:yawNow()});
+$('#bA').addEventListener('click',()=>{if(!tracking)return;A=snap();B=null;buzz();toast('A işaretlendi');stats();queue();});
+$('#bB').addEventListener('click',()=>{
+  if(!A){toast('Önce A noktasını işaretle');return;}
+  B=snap();
+  const d=Math.hypot(B.u-A.u,B.v-A.v),n=B.steps-A.steps,walk=B.path-A.path;
+  const dy=B.yaw!=null&&A.yaw!=null?Math.round(wrap(B.yaw-A.yaw)/D):null;
+  const when=new Date().toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  store.log.push({when,d,n,walk,dy,L:store.L,src,type:walk>10&&d<1.5?'tur':'duz',real:'',note:''});
+  save();renderLog();buzz();toast('Kaydedildi: '+fm(d)+' · '+n+' adım');queue();
+});
+$('#bR').addEventListener('click',()=>{resetRun();toast('İz sıfırlandı');stats();queue();});
+
+const Li=$('#stepL'),Ti=$('#th'),Tv=$('#thv');
+Li.value=store.L.toFixed(2);Ti.value=String(store.th);Tv.textContent=fmt(store.th,1);
+Li.addEventListener('change',()=>{const v=num(Li.value);if(v>=.3&&v<=1.2){store.L=v;save();stats();}else Li.value=store.L.toFixed(2);});
+Ti.addEventListener('input',()=>{store.th=+Ti.value;Tv.textContent=fmt(store.th,1);save();});
+
+$('#list').addEventListener('input',ev=>{
+  const el=ev.target,k=el.dataset.k;if(k!=='real'&&k!=='note')return;
+  const box=el.closest('.ent'),e=store.log[+box.dataset.i];if(!e)return;
+  e[k]=el.value;save();box.querySelector('.err').textContent=errTxt(e);
+});
+$('#list').addEventListener('change',ev=>{
+  const el=ev.target,k=el.dataset.k;if(k!=='type'&&k!=='real')return;
+  const e=store.log[+el.closest('.ent').dataset.i];if(!e)return;
+  if(k==='type')e.type=el.value;
+  save();renderLog();
+});
+$('#list').addEventListener('click',ev=>{
+  const del=ev.target.closest('[data-del]'),cal=ev.target.closest('[data-cal]');
+  if(!del&&!cal)return;
+  const i=+ev.target.closest('.ent').dataset.i,e=store.log[i];if(!e)return;
+  if(del){store.log.splice(i,1);save();renderLog();return;}
+  const r=num(e.real);
+  if(r>0&&e.n>0){store.L=Math.round(r/e.n*100)/100;Li.value=store.L.toFixed(2);save();stats();toast('Adım boyu '+fm(store.L)+' yapıldı');}
+});
+
+const model=$('#model');model.value=store.model;
+model.addEventListener('input',()=>{store.model=model.value;save();});
+$('#copy').addEventListener('click',async()=>{
+  const txt=report(),o=$('#out');
+  try{await navigator.clipboard.writeText(txt);o.hidden=true;toast('Sonuçlar kopyalandı');}
+  catch(e){o.hidden=false;o.value=txt;o.focus();o.select();toast('Otomatik kopyalanamadı; metni seçip kopyala');}
+});
+$('#clear').addEventListener('click',()=>{$('#clear').hidden=true;$('#sure').hidden=false;});
+$('#clearNo').addEventListener('click',()=>{$('#sure').hidden=true;$('#clear').hidden=false;});
+$('#clearYes').addEventListener('click',()=>{store.log=[];save();renderLog();$('#sure').hidden=true;$('#clear').hidden=false;$('#out').hidden=true;});
+
+const ro=new ResizeObserver(()=>draw());ro.observe($('#fig'));
+const mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',draw);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+renderLog();sensUI();stats();draw();
+}
+</script>
+</body>
+</html>
